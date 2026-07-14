@@ -1,0 +1,52 @@
+name: Terraform
+
+# This workflow deliberately never runs `terraform apply`. It deploys
+# real, billed resources into a personal AWS account, and applying
+# automatically from a CI run isn't appropriate for a single-operator
+# demo project with no separate staging environment. `apply` stays a
+# manual step run locally, with the operator's own credentials, after
+# reviewing this workflow's `plan` output.
+
+on:
+  push:
+    branches: [infra]
+  pull_request:
+    paths:
+      - "infra/**"
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.8"
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: terraform init
+        run: terraform init
+
+      - name: terraform validate
+        run: terraform validate
+
+      # Needs AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY configured as
+      # repository secrets for a real plan against AWS (a read-only IAM
+      # user is enough, since this workflow never applies). Without
+      # them this step fails at the credentials check, which is
+      # expected until those secrets are added.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: terraform plan
+        run: terraform plan
